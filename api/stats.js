@@ -6,7 +6,7 @@ const DB_URL   = process.env.KV_REST_API_URL   || process.env.UPSTASH_REDIS_REST
 const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 
 const MAX_EVENTS = 50;          // per richiesta
-const MAX_LOG    = 5000;        // eventi conservati per giocatore
+const MAX_LOG    = 1000;        // eventi conservati per giocatore
 const RETENTION  = 365 * 86400; // secondi
 const UID = /^[0-9a-f-]{36}$/;
 
@@ -110,8 +110,12 @@ async function handlePost(req, res) {
             ['LTRIM', key, -MAX_LOG, -1],
             ['EXPIRE', key, RETENTION],
         ];
-        events.filter(e => e.type === 'vote').forEach(e => {
-            cmds.push(['HINCRBY', 'wins', e.w, 1], ['HINCRBY', 'shown', e.w, 1], ['HINCRBY', 'shown', e.l, 1]);
+        // Un solo comando per voce, anche se compare più volte nel lotto: il piano gratuito conta i comandi
+        const votes = events.filter(e => e.type === 'vote');
+        [['wins', 'w'], ['losses', 'l']].forEach(([hash, field]) => {
+            const count = {};
+            votes.forEach(e => { count[e[field]] = (count[e[field]] || 0) + 1; });
+            Object.entries(count).forEach(([item, n]) => cmds.push(['HINCRBY', hash, item, n]));
         });
         await redis(cmds);
     }
@@ -125,9 +129,11 @@ module.exports = async (req, res) => {
         if (req.method !== 'GET')  return res.status(405).json({ error: 'metodo non ammesso' });
         res.setHeader('Cache-Control', 'no-store');
         if (req.query.export) return await exportData(req, res);
-        const [wins, shown, players] = await redis([['HGETALL', 'wins'], ['HGETALL', 'shown'], ['SCARD', 'uids']]);
-        res.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=60');
-        res.status(200).json({ wins: toObject(wins), shown: toObject(shown), players });
+        const [w, l, players] = await redis([['HGETALL', 'wins'], ['HGETALL', 'losses'], ['SCARD', 'uids']]);
+        const wins = toObject(w), shown = toObject(l);
+        Object.entries(wins).forEach(([item, n]) => { shown[item] = (shown[item] || 0) + n; });
+        res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=3600');
+        res.status(200).json({ wins, shown, players });
     } catch (e) {
         console.error(e);
         res.status(502).json({ error: 'database non raggiungibile' });

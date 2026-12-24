@@ -54,7 +54,7 @@ const Stats = (() => {
         queue.push({ type, t: Date.now(), ...data });
         queue = queue.slice(-500);
         write('bf_queue_v1', queue);
-        if (queue.length >= 10) flush();
+        if (queue.length >= 25) flush();
     }
 
     function flush() {
