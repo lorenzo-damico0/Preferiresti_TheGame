@@ -72,11 +72,14 @@
                 <div class="flex flex-col gap-2">
                     <div class="flex items-start gap-2">
                         <span class="text-teal text-xs mt-0.5 font-bold">✓</span>
-                        <p class="text-xs text-teal/80"><strong>Accedi</strong> — punteggi salvati su cloud su ogni dispositivo.</p>
+                        <p class="text-xs text-teal/80"><strong>Accedi</strong> — giochi con il tuo nickname.</p>
                     </div>
                     <div class="flex items-start gap-2">
                         <span class="text-gray-400 text-xs mt-0.5">○</span>
-                        <p class="text-xs text-gray-500"><strong>Ospite</strong> — dati salvati solo su questo dispositivo.</p>
+                        <p class="text-xs text-gray-500"><strong>Ospite</strong> — inizi subito, senza nickname.</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-gray-500">In entrambi i casi i punteggi restano su questo dispositivo.</p>
                     </div>
                 </div>
             </div>
@@ -130,11 +133,20 @@
             <h1 class="font-display text-4xl text-ink leading-tight">Preferiresti?</h1>
             <p class="text-gray-400 mt-2 text-sm">Scegli una fascia di prezzo per iniziare il confronto.</p>
         </header>
+        <!-- Consenso -->
+        <div id="consent-card" class="hidden bg-teal-pale rounded-2xl p-4 mb-4">
+            <p class="text-sm font-semibold text-teal">Ci aiuti a capire come sceglie l'Italia?</p>
+            <p class="text-xs text-teal/80 mt-1 mb-3">Raccogliamo scelte, tempi, preferiti, tipo di dispositivo e risposte facoltative, legati a un codice casuale e mai al tuo nickname. Li teniamo fino a 12 mesi dall'ultima partita e puoi cancellarli dal profilo.</p>
+            <div class="flex gap-2">
+                <button id="consent-yes" class="flex-1 bg-white text-teal text-sm font-semibold py-2.5 rounded-xl">Sì, condividi</button>
+                <button id="consent-no" class="flex-1 bg-white text-teal text-sm font-semibold py-2.5 rounded-xl">No, grazie</button>
+            </div>
+        </div>
         <div id="category-list" class="flex flex-col gap-3"></div>
     </section>
 
     <!-- SCREEN 2 · GIOCO -->
-    <section id="screen-2" class="hidden-screen flex-1 flex flex-col px-5 pt-6 pb-24 w-full max-w-md mx-auto h-full">
+    <section id="screen-2" class="hidden-screen flex-1 flex flex-col px-5 pt-6 pb-24 w-full max-w-md mx-auto h-full overflow-y-auto">
         <header class="flex justify-between items-center mb-5">
             <div>
                 <p id="cat-label" class="text-xs font-semibold uppercase tracking-widest text-gray-400">Categoria</p>
@@ -155,14 +167,17 @@
         </div>
 
         <!-- Opzione A -->
-        <button id="btn-a" class="choice-btn w-full min-h-[140px] bg-gradient-to-br from-teal to-teal-dark rounded-[1.75rem] text-white flex flex-col items-center justify-center px-7 py-6 shadow-lg shadow-teal/25 relative overflow-hidden mb-3">
+        <div id="card-a" class="relative mb-3">
+        <button id="btn-a" class="choice-btn w-full min-h-[140px] bg-gradient-to-br from-teal to-teal-dark rounded-[1.75rem] text-white flex flex-col items-center justify-center px-7 py-6 shadow-lg shadow-teal/25 relative overflow-hidden">
             <div class="absolute inset-0 opacity-10" style="background:radial-gradient(circle at 80% 20%, white, transparent 60%)"></div>
             <div class="absolute top-0 left-0 w-full h-full" style="background:linear-gradient(135deg,rgba(255,255,255,0.05) 0%,transparent 100%)"></div>
             <span id="name-a" class="text-xl font-semibold text-center leading-snug z-10 px-2"></span>
-            <button id="save-a" class="absolute top-4 right-4 text-white/40 hover:text-white transition-colors p-1.5 z-20" aria-label="Salva A">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
-            </button>
+            <span id="pct-a" class="text-xs text-white/80 z-10 mt-2 h-4"></span>
         </button>
+        <button id="save-a" class="absolute top-4 right-4 text-white/40 hover:text-white transition-colors p-1.5 z-20" aria-label="Salva A">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+        </button>
+        </div>
 
         <!-- Separatore -->
         <div class="flex items-center justify-center my-1">
@@ -170,17 +185,27 @@
         </div>
 
         <!-- Opzione B -->
-        <button id="btn-b" class="choice-btn w-full min-h-[140px] bg-gradient-to-br from-teal-light to-teal rounded-[1.75rem] text-white flex flex-col items-center justify-center px-7 py-6 shadow-lg shadow-teal/20 relative overflow-hidden mt-3">
+        <div id="card-b" class="relative mt-3">
+        <button id="btn-b" class="choice-btn w-full min-h-[140px] bg-gradient-to-br from-teal-light to-teal rounded-[1.75rem] text-white flex flex-col items-center justify-center px-7 py-6 shadow-lg shadow-teal/20 relative overflow-hidden">
             <div class="absolute inset-0 opacity-10" style="background:radial-gradient(circle at 20% 80%, white, transparent 60%)"></div>
             <div class="absolute top-0 left-0 w-full h-full" style="background:linear-gradient(225deg,rgba(255,255,255,0.05) 0%,transparent 100%)"></div>
             <span id="name-b" class="text-xl font-semibold text-center leading-snug z-10 px-2"></span>
-            <button id="save-b" class="absolute top-4 right-4 text-white/40 hover:text-white transition-colors p-1.5 z-20" aria-label="Salva B">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
-            </button>
+            <span id="pct-b" class="text-xs text-white/80 z-10 mt-2 h-4"></span>
         </button>
+        <button id="save-b" class="absolute top-4 right-4 text-white/40 hover:text-white transition-colors p-1.5 z-20" aria-label="Salva B">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+        </button>
+        </div>
 
         <div class="flex justify-center mt-5">
             <div id="round-dots" class="flex gap-1.5"></div>
+        </div>
+
+        <!-- Micro-domanda -->
+        <div id="ask" class="hidden screen-enter text-center">
+            <p id="ask-label" class="text-sm font-medium text-ink mb-2.5"></p>
+            <div id="ask-options" class="flex flex-wrap justify-center gap-2"></div>
+            <button id="ask-skip" class="text-xs text-gray-500 mt-2.5 px-3 py-1">Salta</button>
         </div>
     </section>
 
@@ -259,14 +284,15 @@
                         <p class="text-[10px] text-teal/60 mt-1">Confronti</p>
                     </div>
                     <div class="text-center bg-teal-pale rounded-xl py-3">
-                        <p id="stat-saved" class="text-2xl font-display text-teal">0</p>
-                        <p class="text-[10px] text-teal/60 mt-1">Salvati</p>
+                        <p id="stat-time" class="text-2xl font-display text-teal">0</p>
+                        <p class="text-[10px] text-teal/60 mt-1">Tempo tipico</p>
                     </div>
                     <div class="text-center bg-amber-50 rounded-xl py-3">
                         <p id="stat-streak" class="text-2xl font-display text-amber-500">0</p>
                         <p class="text-[10px] text-amber-400 mt-1">Best 🔥</p>
                     </div>
                 </div>
+                <div id="insights" class="flex flex-col gap-5 mt-5"></div>
             </div>
 
             <!-- Feedback -->
@@ -275,6 +301,17 @@
                 <p class="text-xs text-gray-400 mb-3">Segnala un bug o proponi una nuova spesa.</p>
                 <textarea id="feedback-text" rows="3" placeholder="Scrivi qui…" class="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-teal focus:ring-1 focus:ring-teal/20 transition-all placeholder:text-gray-300 mb-3 resize-none"></textarea>
                 <button id="btn-feedback" class="w-full bg-ink text-white text-sm font-medium py-3 rounded-xl hover:bg-black active:scale-[0.98] transition-all">Invia Feedback</button>
+            </div>
+
+            <!-- Condivisione dati -->
+            <div id="share-row" class="hidden bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <p class="text-sm font-semibold text-ink">Condividi i miei dati di gioco</p>
+                        <p class="text-xs text-gray-500 mt-0.5">Senza nickname. Se disattivi, cancelliamo il tuo storico; restano solo i totali anonimi.</p>
+                    </div>
+                    <button id="share-toggle" role="switch" aria-checked="false" aria-label="Condividi i miei dati di gioco" class="switch"></button>
+                </div>
             </div>
 
             <!-- Reset -->
@@ -328,6 +365,7 @@
 </div>
 
 <script src="js/data.js"></script>
+<script src="js/stats.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

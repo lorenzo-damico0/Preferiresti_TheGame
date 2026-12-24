@@ -6,8 +6,6 @@ const state = {
     currentA: null,
     currentB: null,
     localScores: {},
-    globalScores: {},
-    globalVotes: {},
     saved: new Set(),
     rounds: 0,
     streak: 0,
@@ -17,50 +15,12 @@ const state = {
     rankMode: 'local',
     userId: '#' + Math.floor(1000 + Math.random() * 9000),
     prevRankSnapshot: {},
+    choosing: false,  // blocca i doppi tocchi durante l'animazione
     // auth
     authMode: null,   // 'guest' | 'logged'
     nickname: '',
     age: '',
 };
-
-const GLOBAL_KEY = 'budget_focus_global_v1';
-
-// ── GLOBAL SCORES (simulato localmente) ───────────────────────
-// Nota: window.storage potrebbe non esistere — fallback a localStorage
-async function loadGlobalScores() {
-    try {
-        if (window.storage) {
-            const result = await window.storage.get(GLOBAL_KEY, true);
-            if (result && result.value) {
-                const data = JSON.parse(result.value);
-                state.globalScores = data.scores || {};
-                state.globalVotes  = data.votes  || {};
-                return;
-            }
-        }
-        // fallback localStorage
-        const raw = localStorage.getItem(GLOBAL_KEY);
-        if (raw) {
-            const data = JSON.parse(raw);
-            state.globalScores = data.scores || {};
-            state.globalVotes  = data.votes  || {};
-        }
-    } catch(e) {
-        state.globalScores = {};
-        state.globalVotes  = {};
-    }
-}
-
-async function saveGlobalScores() {
-    try {
-        const data = { scores: state.globalScores, votes: state.globalVotes };
-        if (window.storage) {
-            await window.storage.set(GLOBAL_KEY, JSON.stringify(data), true);
-        } else {
-            localStorage.setItem(GLOBAL_KEY, JSON.stringify(data));
-        }
-    } catch(e) {}
-}
 
 // ── CLOUD PERSONAL (solo per logged) ─────────────────────────
 function cloudKey() { return `bf_user_${state.userId}`; }
@@ -101,6 +61,7 @@ async function saveCloudPersonal() {
 // ── INIT ───────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
     loadLocalState();
+    Stats.init();
 
     // Se c'è già una sessione salvata, salta l'onboarding
     if (state.authMode) {
@@ -130,6 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         state.authMode = 'logged';
         state.nickname = nick;
         state.age = document.getElementById('sel-age-login').value || '';
+        Stats.setAge(state.age);
         saveLocalState();
         await loadCloudPersonal();
         enterApp();
@@ -154,6 +116,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btn-a').addEventListener('click', (e) => { e.stopPropagation(); choose('a'); });
     document.getElementById('btn-b').addEventListener('click', (e) => { e.stopPropagation(); choose('b'); });
     document.getElementById('btn-skip').addEventListener('click', () => {
+        if (state.choosing) return;
+        Stats.skip(state.currentA, state.currentB);
+        Stats.hideAsk();
         state.streak = 0;
         nextPair(false);
         showToast('⏭ Saltato — streak azzerato');
@@ -163,13 +128,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btn-focus-mode').addEventListener('click', toggleFocusMode);
     document.getElementById('focus-close').addEventListener('click', closeFocusMode);
-    document.getElementById('focus-btn-a').addEventListener('click', () => { closeFocusMode(); choose('a'); });
-    document.getElementById('focus-btn-b').addEventListener('click', () => { closeFocusMode(); choose('b'); });
+    document.getElementById('focus-btn-a').addEventListener('click', () => { closeFocusMode(); choose('a', true); });
+    document.getElementById('focus-btn-b').addEventListener('click', () => { closeFocusMode(); choose('b', true); });
 
     // ── Rank
     document.getElementById('btn-rank-local').addEventListener('click', () => setRankMode('local'));
     document.getElementById('btn-rank-global').addEventListener('click', async () => {
-        await loadGlobalScores();
+        await Stats.loadGlobal();
         setRankMode('global');
     });
     document.getElementById('rank-search').addEventListener('input', e => {
@@ -199,7 +164,8 @@ async function enterApp() {
     document.getElementById('user-id').textContent = 'ID: ' + state.userId;
     buildCategoryList();
     buildRankCatTabs();
-    await loadGlobalScores();
+    // Non blocca l'avvio: i dati globali arrivano quando arrivano
+    Stats.loadGlobal().then(() => { Stats.renderConsent(); Stats.render(); });
     if (state.authMode === 'logged') await loadCloudPersonal();
     updateRank();
     updateProfileStats();
@@ -220,7 +186,7 @@ function updateUserBadge() {
 
     document.getElementById('profile-avatar').textContent       = isLogged ? '✨' : '👤';
     document.getElementById('profile-name').textContent         = label;
-    document.getElementById('profile-mode-badge').textContent   = isLogged ? 'Cloud ☁️' : 'Ospite';
+    document.getElementById('profile-mode-badge').textContent   = isLogged ? 'Nickname' : 'Ospite';
     document.getElementById('profile-mode-badge').className =
         `px-3 py-1 rounded-full text-xs font-semibold ${isLogged ? 'bg-teal-pale text-teal' : 'bg-gray-100 text-gray-500'}`;
 }
@@ -316,9 +282,11 @@ function setRankMode(mode) {
     if (isGlobal) {
         banner.classList.remove('hidden');
         banner.classList.add('flex');
-        const totalVotes  = Object.values(state.globalVotes).reduce((a, b) => a + b, 0);
-        const uniqueItems = Object.keys(state.globalScores).length;
-        document.getElementById('global-votes-info').textContent = `${totalVotes} voti totali su ${uniqueItems} voci`;
+        const g = Stats.global;
+        const totalVotes = g ? Object.values(g.wins).reduce((a, b) => a + b, 0) : 0;
+        document.getElementById('global-votes-info').textContent = g
+            ? `${totalVotes} voti da ${g.players} giocatori`
+            : 'Non disponibile al momento';
     } else {
         banner.classList.add('hidden');
         banner.classList.remove('flex');
@@ -384,6 +352,14 @@ function renderCurrentPair() {
     if (!a || !b) return;
     document.getElementById('name-a').textContent = a.nome;
     document.getElementById('name-b').textContent = b.nome;
+    ['a', 'b'].forEach(k => {
+        document.getElementById(`pct-${k}`).textContent = '';
+        const card = document.getElementById(`card-${k}`);
+        card.classList.remove('lost', 'card-in');
+        void card.offsetWidth;   // riavvia l'animazione
+        card.classList.add('card-in');
+    });
+    Stats.pairShown();
     updateSaveIcon('save-a', a.id);
     updateSaveIcon('save-b', b.id);
     document.getElementById('focus-btn-a').textContent = a.nome;
@@ -391,7 +367,8 @@ function renderCurrentPair() {
     document.getElementById('round-counter').textContent = `${state.rounds} confronti • 🔥 ${state.streak}`;
 }
 
-async function choose(which) {
+function choose(which, focus = false) {
+    if (state.choosing) return;
     const winner = which === 'a' ? state.currentA : state.currentB;
     const loser  = which === 'a' ? state.currentB : state.currentA;
     if (!winner || !loser) return;
@@ -404,26 +381,27 @@ async function choose(which) {
     state.localScores[winner.id] = Math.round(RaL + K * (1 - EaL));
     state.localScores[loser.id]  = Math.round(RbL + K * (0 - (1 - EaL)));
 
-    // Elo globale (condiviso)
-    const RaG = state.globalScores[winner.id] || 1000;
-    const RbG = state.globalScores[loser.id]  || 1000;
-    const EaG = 1 / (1 + Math.pow(10, (RbG - RaG) / 400));
-    state.globalScores[winner.id] = Math.round(RaG + K * (1 - EaG));
-    state.globalScores[loser.id]  = Math.round(RbG + K * (0 - (1 - EaG)));
-    state.globalVotes[winner.id]  = (state.globalVotes[winner.id] || 0) + 1;
-    state.globalVotes[loser.id]   = (state.globalVotes[loser.id]  || 0) + 1;
+    Stats.vote(winner, loser, which, focus);
 
-    saveGlobalScores();
-
-    // Animazione vincitore
+    // Animazione: vincitore in evidenza e, se ci sono abbastanza voti, il confronto con gli altri
+    state.choosing = true;
+    const other = which === 'a' ? 'b' : 'a';
     const winBtn = document.getElementById(`btn-${which}`);
     winBtn.classList.add('win-flash');
-    setTimeout(() => winBtn.classList.remove('win-flash'), 300);
-
-    if (state.rankMode === 'global' || !document.getElementById('screen-3').classList.contains('hidden-screen')) {
-        updateRank();
+    document.getElementById(`card-${other}`).classList.add('lost');
+    const rates = [Stats.winRate(winner.id), Stats.winRate(loser.id)];
+    const reveal = rates.every(x => x !== null);
+    if (reveal) {
+        [which, other].forEach((k, i) => {
+            document.getElementById(`pct-${k}`).textContent = `scelto il ${Math.round(rates[i] * 100)}% delle volte`;
+        });
     }
-    nextPair(true);
+    setTimeout(() => {
+        winBtn.classList.remove('win-flash');
+        state.choosing = false;
+        nextPair(true);
+        Stats.maybeAsk(winner, loser);
+    }, reveal ? 1000 : 300);
 }
 
 function updateRoundDots() {
@@ -441,7 +419,9 @@ function updateRoundDots() {
 // ── RANK LIST ─────────────────────────────────────────────────
 function updateRank() {
     const isGlobal = state.rankMode === 'global';
-    const scores   = isGlobal ? state.globalScores : state.localScores;
+    const scores   = isGlobal
+        ? Object.fromEntries(SPESE.map(s => [s.id, Stats.globalScore(s.id)]))
+        : state.localScores;
     let items = SPESE.filter(s => {
         if (state.rankCat === 'all') return true;
         if (state.rankCat === 'saved') return state.saved.has(s.id);
@@ -453,6 +433,10 @@ function updateRank() {
     items.sort((a, b) => (scores[b.id] || 1000) - (scores[a.id] || 1000));
 
     const container = document.getElementById('rank-list');
+    if (isGlobal && !Stats.global) {
+        container.innerHTML = `<p class="text-center text-gray-400 text-sm mt-12">La classifica globale non è disponibile.</p>`;
+        return;
+    }
     if (items.length === 0) {
         container.innerHTML = `<div class="text-center text-gray-300 text-sm mt-12 py-8">
             <div class="text-4xl mb-3">🔍</div>
@@ -471,7 +455,7 @@ function updateRank() {
         const pct     = Math.max(4, Math.round(((score - minScore) / Math.max(maxScore - minScore, 1)) * 100));
         const isSaved = state.saved.has(item.id);
         const cat     = CATEGORIE.find(c => c.id === item.categoria);
-        const votes   = isGlobal ? (state.globalVotes[item.id] || 0) : null;
+        const votes   = isGlobal ? Stats.shown(item.id) : null;
         const prevPos = state.prevRankSnapshot[item.id];
 
         let deltaHTML = '';
@@ -490,13 +474,13 @@ function updateRank() {
             <div class="flex items-center gap-2 mb-2">
                 <span class="text-base font-display ${medal ? '' : 'text-gray-300'} w-7 text-center leading-none shrink-0">${medal || (idx + 1)}</span>
                 <button class="save-row-btn ${isSaved ? 'text-teal' : 'text-gray-200'} hover:text-teal transition-colors p-1 shrink-0" data-id="${item.id}" aria-label="Salva preferito">
-                    <svg class="w-4 h-4 ${isSaved ? 'fill-current' : ''}" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+                    <svg class="w-4 h-4 ${isSaved ? 'fill-current' : 'fill-none'}" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
                 </button>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-medium text-ink leading-tight truncate">${item.nome}</p>
                     <div class="flex items-center gap-1.5 mt-0.5">
                         <p class="text-[10px] text-gray-400">${cat ? cat.emoji + ' ' + cat.nome : ''}</p>
-                        ${isGlobal && votes > 0 ? `<span class="text-[9px] text-gray-300">• ${votes} voti</span>` : ''}
+                        ${isGlobal && votes > 0 ? `<span class="text-[9px] text-gray-300">• ${votes} confronti</span>` : ''}
                     </div>
                 </div>
                 <div class="flex flex-col items-end gap-0.5 ml-2 min-w-[40px]">
@@ -524,6 +508,7 @@ function toggleSave(item) {
         state.saved.add(item.id);
         showToast('⭐ Salvato!');
     }
+    Stats.save(item.id, state.saved.has(item.id));
     updateSaveIcon('save-a', state.currentA?.id);
     updateSaveIcon('save-b', state.currentB?.id);
     updateProfileStats();
@@ -553,6 +538,7 @@ function closeFocusMode() {
 // ── NAVIGATION ────────────────────────────────────────────────
 function navigateTo(screenId) {
     closeFocusMode();
+    if (screenId !== 'screen-2') Stats.interrupt();
     document.querySelectorAll('section[id^="screen-"]').forEach(s => s.classList.add('hidden-screen'));
     const target = document.getElementById(screenId);
     if (target) {
@@ -591,19 +577,24 @@ function showToast(msg) {
 // ── PROFILE STATS ─────────────────────────────────────────────
 function updateProfileStats() {
     document.getElementById('stat-rounds').textContent = state.rounds;
-    document.getElementById('stat-saved').textContent  = state.saved.size;
     document.getElementById('stat-streak').textContent = state.bestStreak || state.streak;
     document.getElementById('saved-count').textContent = `${state.saved.size} voci nei preferiti`;
+    Stats.render();
 }
 
-function sendFeedback() {
-    const text = document.getElementById('feedback-text').value.trim();
+async function sendFeedback() {
+    const field = document.getElementById('feedback-text');
+    const btn   = document.getElementById('btn-feedback');
+    const text  = field.value.trim();
     if (!text) { showToast('Scrivi un messaggio prima!'); return; }
-    showToast('✓ Feedback inviato — grazie!');
-    document.getElementById('feedback-text').value = '';
+    btn.disabled = true;
+    const ok = await Stats.sendFeedback(text);
+    btn.disabled = false;
+    if (ok) field.value = '';
+    showToast(ok ? '✓ Feedback inviato — grazie!' : 'Invio non riuscito, riprova più tardi');
 }
 
-function resetData() {
+async function resetData() {
     if (!confirm('Sei sicuro? Perderai tutti i tuoi punteggi locali.')) return;
     state.localScores = {};
     state.saved       = new Set();
@@ -611,12 +602,13 @@ function resetData() {
     state.streak      = 0;
     state.bestStreak  = 0;
     state.prevRankSnapshot = {};
+    const serverDone = await Stats.reset();
     saveLocalState();
     saveCloudPersonal();
     buildCategoryList();
     updateRank();
     updateProfileStats();
-    showToast('Dati azzerati.');
+    showToast(serverDone ? 'Dati azzerati.' : 'Azzerati qui — sul server appena online');
 }
 
 // ── LOCAL STORAGE ─────────────────────────────────────────────
