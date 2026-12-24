@@ -128,8 +128,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btn-focus-mode').addEventListener('click', toggleFocusMode);
     document.getElementById('focus-close').addEventListener('click', closeFocusMode);
-    document.getElementById('focus-btn-a').addEventListener('click', () => { closeFocusMode(); choose('a', true); });
-    document.getElementById('focus-btn-b').addEventListener('click', () => { closeFocusMode(); choose('b', true); });
+    document.getElementById('focus-btn-a').addEventListener('click', () => choose('a', true));
+    document.getElementById('focus-btn-b').addEventListener('click', () => choose('b', true));
 
     // ── Rank
     document.getElementById('btn-rank-local').addEventListener('click', () => setRankMode('local'));
@@ -390,7 +390,7 @@ function choose(which, focus = false) {
     winBtn.classList.add('win-flash');
     document.getElementById(`card-${other}`).classList.add('lost');
     const rates = [Stats.winRate(winner.id), Stats.winRate(loser.id)];
-    const reveal = rates.every(x => x !== null);
+    const reveal = !focus && rates.every(x => x !== null);   // in focus le percentuali non si vedono
     if (reveal) {
         [which, other].forEach((k, i) => {
             document.getElementById(`pct-${k}`).textContent = `scelto il ${Math.round(rates[i] * 100)}% delle volte`;
@@ -449,7 +449,6 @@ function updateRank() {
     const maxScore = votedItems.length > 0 ? Math.max(...votedItems.map(i => scores[i.id] || 1000)) : 1200;
     const minScore = 850;
     container.innerHTML = '';
-
     items.forEach((item, idx) => {
         const score   = scores[item.id] || 1000;
         const pct     = Math.max(4, Math.round(((score - minScore) / Math.max(maxScore - minScore, 1)) * 100));
@@ -494,7 +493,6 @@ function updateRank() {
         row.querySelector('.save-row-btn').addEventListener('click', () => { toggleSave(item); updateRank(); });
         container.appendChild(row);
     });
-
     items.forEach((item, idx) => { state.prevRankSnapshot[item.id] = idx; });
 }
 
